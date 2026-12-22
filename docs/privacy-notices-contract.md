@@ -71,6 +71,14 @@ Services with the same non-empty `service_id` are consolidated. Without a
 fallback. Similar names or related domains are not merged heuristically,
 because that could combine distinct services accidentally.
 
+GOV uses the canonical `service_id` `gov`, name `GOV`, service URL
+`https://gov.genealogy.net/` and privacy URL
+`https://www.compgen.de/datenschutzerklaerung/`. For that exact service host,
+the historical identity `genealogy-net-gov` and URL-only reports are consolidated
+with `gov`. Every module's usage and data description is retained. The name
+alone is insufficient, and unrelated domains or other explicit service IDs are
+not folded into this exception.
+
 Consolidation never discards a later module report. The generated privacy
 policy lists every supplying module together with its specific description and
 data categories. Distinct descriptions and data categories are retained;

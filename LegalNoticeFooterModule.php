@@ -1837,6 +1837,17 @@ class LegalNoticeFooterModule extends AbstractModule
             $service['privacy_urls'] = [$service['privacy_url']];
         }
 
+        if ($this->isGovService($service)) {
+            $service['service_id'] = 'gov';
+            $service['name'] = 'GOV';
+            $service['names'] = ['GOV'];
+            $service['url'] = 'https://gov.genealogy.net/';
+            $originalUrl = $service['url'];
+            $service['urls'] = [$service['url']];
+            $service['privacy_url'] = 'https://www.compgen.de/datenschutzerklaerung/';
+            $service['privacy_urls'] = [$service['privacy_url']];
+        }
+
         $service['names'] = $this->uniqueNonEmptyStrings([
             $service['names'] ?? [],
             (string) ($service['name'] ?? ''),
@@ -2003,6 +2014,16 @@ class LegalNoticeFooterModule extends AbstractModule
     /**
      * @param array<string,mixed> $service
      */
+    private function isGovService(array $service): bool
+    {
+        $id = strtolower(trim((string) ($service['service_id'] ?? '')));
+        $url = (string) ($service['url'] ?? '');
+        return in_array($id, ['', 'gov', 'genealogy-net-gov'], true)
+            && in_array(strtolower((string) parse_url($url, PHP_URL_SCHEME)), ['http', 'https'], true)
+            && strtolower((string) parse_url($url, PHP_URL_HOST)) === 'gov.genealogy.net';
+    }
+
+    /** @param array<string,mixed> $service */
     private function isWikimediaService(array $service): bool
     {
         $serviceId = strtolower(trim((string) ($service['service_id'] ?? '')));

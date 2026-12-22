@@ -24,7 +24,11 @@ require __DIR__ . '/../src/Internationalization/MoreI18N.php';
 
 Registry::container(new Fisharebest\Webtrees\Container());
 Registry::cache(new Fisharebest\Webtrees\Factories\CacheFactory());
-I18N::init('en');
+$moduleCollection = (new ReflectionMethod(ModuleService::class, 'all'))->getReturnType()->getName();
+Registry::cache()->array()->remember('all-modules', static fn () => new $moduleCollection([
+    new Fisharebest\Webtrees\Module\LanguageEnglishGreatBritain(),
+]));
+I18N::init('en-GB');
 View::registerNamespace('privacy-test', __DIR__ . '/../resources/views/');
 $checks = 0;
 $check = static function (bool $ok, string $message) use (&$checks): void {
@@ -124,6 +128,52 @@ $legacy = $collect([$provider('legacy', [
 ])]);
 $check($legacy['personal_data'] === [], 'Existing providers need not report personal data');
 $check(count($legacy['third_party_services']) === 1 && $legacy['security_measures'] === ['Local encryption'], 'Preserve legacy services and security-measure handling');
+
+$govProviders = [
+    $provider('external-places', ['third_party_services' => [
+        'service_id' => 'gov', 'name' => 'GOV', 'url' => 'https://gov.genealogy.net/',
+        'privacy_url' => 'https://www.genealogy.net/impressum/',
+        'description' => 'External place lookup', 'data' => ['Place identifiers'],
+    ]]),
+    $provider('cft', ['third_party_services' => [
+        'service_id' => 'genealogy-net-gov', 'name' => 'GOV (genealogy.net)',
+        'url' => 'https://gov.genealogy.net/',
+        'description' => 'Chart hierarchy lookup', 'data' => ['Event date'],
+    ]]),
+    $provider('legacy-gov', ['third_party_services' => [
+        'name' => 'GOV (genealogy.net)', 'url' => 'https://gov.genealogy.net',
+        'description' => 'Legacy usage', 'data' => ['Historical hierarchy'],
+    ]]),
+];
+$govResult = $collect($govProviders)['third_party_services'];
+$check(count($govResult) === 1, 'Merge GOV IDs and URL-only legacy reports');
+$gov = $govResult[0];
+$check($gov['service_id'] === 'gov' && $gov['name'] === 'GOV' && $gov['names'] === ['GOV'], 'Use one canonical GOV identity');
+$check($gov['privacy_urls'] === ['https://www.compgen.de/datenschutzerklaerung/'], 'Replace obsolete GOV privacy links');
+$check(count($gov['usages']) === 3, 'Retain every reporting module usage');
+$check(count($gov['descriptions']) === 3 && count($gov['data']) === 3, 'Retain all GOV descriptions and data');
+$reversedGov = $collect(array_reverse($govProviders))['third_party_services'];
+$check(count($reversedGov) === 1 && $reversedGov[0]['names'] === ['GOV'], 'GOV identity does not depend on provider order');
+$distinctGov = $collect([
+    $govProviders[0],
+    $provider('unrelated-domain', ['third_party_services' => [
+        'name' => 'GOV', 'url' => 'https://unrelated.example/',
+    ]]),
+    $provider('explicit-other', ['third_party_services' => [
+        'service_id' => 'other-service', 'name' => 'Other', 'url' => 'https://gov.genealogy.net/',
+    ]]),
+    $provider('lookalike', ['third_party_services' => [
+        'service_id' => 'genealogy-net-gov', 'name' => 'GOV', 'url' => 'https://gov.genealogy.net.example.invalid/',
+    ]]),
+])['third_party_services'];
+$check(count($distinctGov) === 4, 'Do not fold names, unrelated domains or other explicit IDs into GOV');
+$govHtml = view('privacy-test::page/sections/third-party-services', [
+    'thirdPartyServices' => $govResult, 'trackingServices' => [], 'chapters' => [],
+    'chapter' => new Chapter('ThirdPartyServices', 12, 'Third-party services', 2, 1, true, false, []),
+    'moduleName' => 'privacy-test', 'useEuPrivacyLaw' => false,
+]);
+$check(!str_contains($govHtml, 'GOV (genealogy.net)') && !str_contains($govHtml, 'genealogy.net/impressum'), 'Render only the canonical GOV name and privacy link');
+$check(str_contains($govHtml, 'External place lookup') && str_contains($govHtml, 'Chart hierarchy lookup') && str_contains($govHtml, 'Legacy usage'), 'Render all merged module usage descriptions');
 
 $chapter = new Chapter('DataCategories', 10, 'Data categories', 2, 1, true, false, []);
 $render = static function (bool $specialEnabled) use ($categories, $chapter): string {
